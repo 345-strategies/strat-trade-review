@@ -966,7 +966,7 @@ def run(args):
         all_events = []
         for tf in show_tfs:
             for ev in session_triggers(bars, tf, sess, daily, s0):
-                lv = sorted([v for v in list(levels.values()) + [hod.high if ev["dir"] == "BEAR" else lod.low]
+                lv = sorted([v for v in list(levels.values()) + [hod.high if ev["dir"] == "BULL" else lod.low]
                              if ((v > ev["trigger"]) if ev["dir"] == "BULL" else (v < ev["trigger"]))],
                             key=lambda v: abs(v - ev["trigger"]))
                 all_events.append(outcome(ev, sbars, s_end, lv))
