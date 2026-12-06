@@ -237,6 +237,8 @@ def from_json(data, tz):
             if t.get("type") != "TRADE":
                 continue
             q = num(t.get("quantity"))
+            if not q:
+                continue
             mult = 100 if t.get("securityType") == "OPTION" else 1
             price = _price_from(t.get("description", ""), t) or abs(num(t.get("principalAmount"))) / (q * mult)
             out.append(row(t["timestamp"], t["symbol"], t["side"].upper(), q, price, 0.0, num(t["netAmount"])))

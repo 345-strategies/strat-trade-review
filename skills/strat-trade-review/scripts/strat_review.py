@@ -32,7 +32,7 @@ import json
 import math
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -96,6 +96,11 @@ def parse_time(s: str, default_tz=ET) -> datetime:
     return dt
 
 
+def strf(t, fmt: str) -> str:
+    """strftime with %-I / %-d (no leading zero) on every platform; plain strftime rejects them on Windows."""
+    return t.strftime(fmt.replace("%-I", str(t.hour % 12 or 12)).replace("%-d", str(t.day)))
+
+
 class Clock:
     def __init__(self, display_tz: str):
         self.tz = ZoneInfo(display_tz)
@@ -112,8 +117,8 @@ class Clock:
         f = "%b %d %-I:%M %p" if ext else "%-I:%M"
         g = "%-I:%M %p" if ext else "%-I:%M"
         if self.abbr == "ET":
-            return e.strftime(f) + " ET"
-        return f"{a.strftime(f)} {self.abbr} ({e.strftime(g)} ET)"
+            return strf(e, f) + " ET"
+        return f"{strf(a, f)} {self.abbr} ({strf(e, g)} ET)"
 
 
 # ----------------------------------------------------------------------------- bars
@@ -185,10 +190,12 @@ def load_bars(path: str) -> list[Bar]:
                 continue
     bars = [b for b in bars if not (b.high == b.low == b.open == b.close and b.start.second)]  # drop live stubs
     bars.sort(key=lambda b: b.start)
-    if len(bars) >= 2:
-        step = min((b2.start - b1.start) for b1, b2 in zip(bars, bars[1:]) if b2.start > b1.start)
-    else:
-        step = timedelta(minutes=5)
+    dups = sum(1 for b1, b2 in zip(bars, bars[1:]) if b2.start == b1.start)
+    if dups:
+        print(f"warning: {p.name} has {dups} bar(s) with a repeated timestamp; check the export for duplicate rows.",
+              file=sys.stderr)
+    step = min(((b2.start - b1.start) for b1, b2 in zip(bars, bars[1:]) if b2.start > b1.start),
+               default=timedelta(minutes=5))
     for b in bars:
         b.end = b.start + step
     return bars
@@ -360,6 +367,8 @@ def load_fills(path: str, tz: str = "ET") -> list[Fill]:
         if not (t and sym and qty and px):
             continue
         q = _num(qty)
+        if not q:
+            continue  # cancelled / unfilled rows: nothing traded
         if side in BUY_WORDS or side.startswith("BUY") or side.startswith("BOUGHT"):
             sign = 1
         elif side in SELL_WORDS or side.startswith("SELL") or side.startswith("SOLD"):
@@ -427,6 +436,14 @@ def build_positions(fills: list[Fill], asset_hint, mult) -> list[Position]:
         inst = parse_instrument(sym, asset_hint, mult)
         pos, run = None, 0.0
         for f in fs:
+            if pos is not None and f.sign * run < 0 and f.qty - abs(run) > 1e-9:
+                # the fill crosses through zero: close this position with part of it, open the reverse with the rest
+                k = abs(run) / f.qty
+                pos.fills.append(replace(f, qty=abs(run), fees=f.fees * k, net=None if f.net is None else f.net * k))
+                out.append(pos)
+                f = replace(f, qty=f.qty - abs(run), fees=f.fees * (1 - k),
+                            net=None if f.net is None else f.net * (1 - k))
+                pos = None
             if pos is None:
                 pos, run = Position(inst), 0.0
             pos.fills.append(f)
@@ -745,6 +762,8 @@ class Pricer:
         if self.inst.asset != "option":
             return 1.0
         S = und_at(self.und, t)
+        if S is None:  # no underlying bar at or before t
+            return None
         vol = self.vol
         if vol is None:  # real bars: back IV out of the contract mark
             c = und_at(self.cbars, t)
@@ -830,7 +849,12 @@ def run(args):
         sys.exit("No fills parsed. Expected columns: time, symbol, side, qty, price (fees, net optional).")
     positions = build_positions(fills, args.asset, args.multiplier)
     if args.symbol:
+        have = sorted({p.inst.symbol for p in positions})
         positions = [p for p in positions if args.symbol.upper() in (p.inst.symbol.upper(), p.inst.underlying)]
+        if not positions:
+            sys.exit(f"No positions match --symbol {args.symbol}. Symbols in the fills: {', '.join(have)}.")
+    if not positions:
+        sys.exit("No positions could be built from the fills.")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -872,6 +896,10 @@ def run(args):
             continue
         for f in pos.fills:
             f.und = und_at_fill(bars, f.time)
+        if pos.entries()[-1].und is None:
+            md.append(f"## {inst.label()}: the underlying bars start after the entry at "
+                      f"{clock.fmt(pos.entries()[-1].time)}, skipped. Add bars that cover the fills.\n")
+            continue
         if not any(sess.start_of(b.start) < s0 and sess.contains(b.start) for b in bars):
             md.append("_No bars from the prior session: the first bars of each timeframe show `?` because there is "
                       "no prior bar to compare them with. Add the previous session's bars to resolve them._\n")
@@ -893,9 +921,10 @@ def run(args):
                 pb = [b for b in prev if sess.start_of(b.start) == ps]
                 prior = Bar(ps, pb[0].open, max(b.high for b in pb), min(b.low for b in pb), pb[-1].close)
         or_bars = [b for b in sbars if b.start < s0 + timedelta(minutes=args.or_minutes)]
-        levels = {"day open": sbars[0].open,
-                  f"opening range high ({args.or_minutes}m)": max(b.high for b in or_bars),
-                  f"opening range low ({args.or_minutes}m)": min(b.low for b in or_bars)}
+        levels = {"day open": sbars[0].open}
+        if or_bars:  # none when the bars start after the opening range (e.g. RTH-only bars for a futures session)
+            levels.update({f"opening range high ({args.or_minutes}m)": max(b.high for b in or_bars),
+                           f"opening range low ({args.or_minutes}m)": min(b.low for b in or_bars)})
         if prior:
             levels.update({"prior close (gap fill)": prior.close, "prior day high": prior.high,
                            "prior day low": prior.low})
@@ -1070,12 +1099,15 @@ def run(args):
                          pricer.source + (f"; risk to stop about {money(-abs(risk))}" if risk is not None else "")))
 
         # delta at exit
-        dlt = None
+        dlt, no_delta = None, False
         if pos.exits():
             dx = pricer.delta(pos.exits()[0].time)
             und_px = und_at(bars, pos.exits()[0].time)
-            dlt = dict(per_unit=dx, position_delta=dx * q * unit * pos.side,
-                       notional=abs(dx * q * unit) * (und_px or 0))
+            if dx is None:
+                no_delta = True
+            else:
+                dlt = dict(per_unit=dx, position_delta=dx * q * unit * pos.side,
+                           notional=abs(dx * q * unit) * (und_px or 0))
 
         # ---------- markdown
         md.append(f"## {pi}. {inst.label()} {pos.direction} ({inst.asset}, x{unit:g}) : {money(actual)}"
@@ -1146,6 +1178,8 @@ def run(args):
             else:
                 md.append(f"Exposure at first exit: ~${dlt['notional']:,.0f} notional "
                           f"({q:g} x {unit:g} x {inst.underlying}).\n")
+        elif no_delta:
+            md.append("_Delta at first exit not shown: no underlying bar at or before that exit._\n")
         report["positions"].append(dict(
             symbol=inst.symbol, label=inst.label(), asset=inst.asset, direction=pos.direction,
             status=pos.status, pnl=actual, qty=q, avg_entry=pos.avg_entry(), avg_exit=pos.avg_exit(),
@@ -1323,7 +1357,7 @@ def mtf_chart(path, bars, sess, s0, pos, fill_states, events, clean, clock, tfs,
     fig.patch.set_facecolor(BG)
     gs = GridSpec(3, 2, figure=fig, height_ratios=[1, 1, 0.3 + 0.08 * rows], hspace=0.3, wspace=0.12,
                   left=0.05, right=0.97, top=0.9, bottom=0.03)
-    fig.text(0.05, 0.965, f"{pos.inst.label()}  ·  {first_t.astimezone(ET):%a %b %-d, %Y}", color=FG,
+    fig.text(0.05, 0.965, f"{pos.inst.label()}  ·  {strf(first_t.astimezone(ET), '%a %b %-d, %Y')}", color=FG,
              fontsize=17, weight="bold", va="center")
     if title_extra:
         fig.text(0.05, 0.935, title_extra, color=MUTED, fontsize=11, va="center")
@@ -1508,7 +1542,7 @@ def mtf_data(bars, sess, s0, pos, fill_states, events, clean, clock, tfs, ctx_tf
                          states=[dict(tf=c, combo=st.get(c, {}).get("combo", "-").replace("-(new)", "-new"),
                                       sign=st.get(c, {}).get("sign")) for c in tfs + ctx_tfs]))
     return dict(underlying=pos.inst.underlying, label=pos.inst.label(), direction=pos.direction,
-                date=f"{first_t.astimezone(ET):%a %b %-d, %Y}", tz=clock.abbr, tfs=tfs, ctx_tfs=ctx_tfs,
+                date=strf(first_t.astimezone(ET), "%a %b %-d, %Y"), tz=clock.abbr, tfs=tfs, ctx_tfs=ctx_tfs,
                 panels=panels, fills=rows)
 
 

@@ -37,6 +37,11 @@ FG, MUTED, BG, PANEL = "#e6e6e6", "#9a9a9a", "#0f0f0f", "#1a1a1a"
 DISCORD_LIMIT = 2000
 
 
+def strf(t, fmt: str) -> str:
+    """strftime with %-d (no leading zero) on every platform; plain strftime rejects it on Windows."""
+    return t.strftime(fmt.replace("%-d", str(t.day)))
+
+
 def money(x: float) -> str:
     return f"{'+' if x >= 0 else '-'}${abs(x):,.2f}"
 
@@ -222,7 +227,7 @@ def build_text(rep: dict, pos: dict, args, items: list[dict]) -> str:
     day = date.fromisoformat(rep.get("trade_date") or pos["fills"][0]["time"][:10])
     arrow = "🟢 BULL" if pos["direction"] == "BULL" else "🔴 BEAR"
     head, rest = result_parts(pos, args.dollars)
-    lines = [f"**{pos['label']} · {day:%b %-d, %Y}** · {arrow}" + (f" · {args.handle}" if args.handle else "")]
+    lines = [f"**{pos['label']} · {strf(day, '%b %-d, %Y')}** · {arrow}" + (f" · {args.handle}" if args.handle else "")]
     if args.setup:
         lines.append(f"**Setup:** {args.setup}")
     lines.append(f"**{head}**" + (f" ({', '.join(rest)})" if rest else ""))
@@ -319,7 +324,7 @@ def card_data(rep: dict, pos: dict, args, items: list[dict]) -> dict:
                          text="  ".join(cells), value=round(value, 3), actual=a["plan"] == "Actual"))
     graded = [i for i in items if i["ok"] is not None]
     return dict(
-        title=title, direction=pos["direction"], date=f"{day:%a %b %-d, %Y}", tags=tags, handle=args.handle or "",
+        title=title, direction=pos["direction"], date=strf(day, "%a %b %-d, %Y"), tags=tags, handle=args.handle or "",
         hero=hero, stats=stats,
         entry=dict(continuity=f0["continuity"],
                    states=[dict(tf=tf, combo=st["combo"].replace("-(new)", "-new"), sign=st.get("sign"))
@@ -386,7 +391,7 @@ def card(path: Path, rep: dict, pos: dict, args, items: list[dict]) -> None:
     bb = title.get_window_extent().transformed(ax.transData.inverted())
     box(bb.x1 + 16, 610, 92, 30, BULL if bull else BEAR, 6)
     t(bb.x1 + 62, 625, "▲ BULL" if bull else "▼ BEAR", ha="center", va="center", size=12, weight="bold", color=BG)
-    t(40, 600, f"{day:%a %b %-d, %Y}" + (f"   ·   {args.setup}" if args.setup else "")
+    t(40, 600, strf(day, "%a %b %-d, %Y") + (f"   ·   {args.setup}" if args.setup else "")
       + (f"   ·   {args.handle}" if args.handle else ""), color=MUTED, size=13)
 
     # the number: % on what was paid (R for futures), in gain/loss color like a broker's P/L card
@@ -478,6 +483,8 @@ def main(argv=None):
     rep = json.loads((folder / "review.json").read_text())
     if not rep.get("positions"):
         raise SystemExit("review.json has no positions")
+    if args.position and not 1 <= args.position <= len(rep["positions"]):
+        raise SystemExit(f"--position {args.position} is out of range: review.json has {len(rep['positions'])} position(s)")
     pos = rep["positions"][args.position - 1] if args.position else main_position(rep)
     out = folder / "share"
     out.mkdir(exist_ok=True)
