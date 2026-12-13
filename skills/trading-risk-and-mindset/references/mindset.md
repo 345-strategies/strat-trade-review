@@ -4,13 +4,13 @@ Principles first, then the failure patterns, each with how it shows up in fills 
 
 ## Principles
 
-1. **Think in probabilities.** Any single trade can lose, even a perfect setup; the edge only shows up across many trades. So a loss is not evidence you were wrong, and a win is not evidence you were right. (Mark Douglas, *Trading in the Zone*.)
-2. **Judge the decision, not the result.** Grade every trade on two separate axes: was it a planned trade executed as planned (process), and did it make money (outcome)? A good process that lost is fine. A bad process that won is the dangerous one, because it teaches the bad habit. Annie Duke calls the mistake of judging decisions by outcomes "resulting" (*Thinking in Bets*).
-3. **Decide before, execute during.** Entry trigger, stop, size, first target and runner rule are set before the order goes in. During the trade the job is execution, not analysis. Decisions made under live P/L are made by the part of you that feels losses about twice as strongly as gains (Kahneman and Tversky's loss aversion).
-4. **Losses are a cost of doing business.** A -1R loss on a planned trade is the expense that buys access to the +2R and +3R trades. Treat it like rent, not like a verdict.
-5. **Consistency beats brilliance.** The same setup, the same size, the same rules, logged every time, is what makes your results measurable and therefore improvable.
-6. **Study what works, not only what fails.** Review your best trades as closely as your worst and do more of what they have in common. (Brett Steenbarger's solution-focused approach, *The Daily Trading Coach*.)
-7. **Emotions are information, not instructions.** Notice and name them (bored, afraid, greedy, rushed); that awareness is the signal to slow down and check the plan, not to act on the feeling. (Denise Shull, *Market Mind Games*; Steenbarger.)
+1. **Think in probabilities.** Even a textbook setup loses plenty of the time; your edge only shows up over a large sample. One trade—win or lose—doesn't validate or invalidate the setup. (Mark Douglas, *Trading in the Zone*.)
+2. **Grade process separately from P/L.** Ask two questions after every trade: did I follow the plan, and did it make money? A planned trade that stops out is fine. A sloppy entry that gets lucky is the one that does real damage, because it reinforces a bad habit. (Annie Duke calls outcome-only grading "resulting" in *Thinking in Bets*.)
+3. **Decide before entry.** Set your trigger, stop, size, first target, and runner rule before the order goes in. Once you're live and watching P/L tick, loss aversion kicks in (Kahneman and Tversky)—you shouldn't be inventing rules mid-trade.
+4. **Budget for -1R losses.** Planned stops are ordinary overhead for catching the +2R and +3R moves.
+5. **Consistency beats brilliance.** Running the same setup, sizing, and rules every session is the only way your journal gives you clean data to improve on.
+6. **Review your best trades too.** Don't spend all your review time on losers—look at what your cleanest winners had in common so you can repeat them. (Brett Steenbarger, *The Daily Trading Coach*.)
+7. **Name what you're feeling before you click.** Bored, rushed, tilted, or afraid—spotting the feeling is a cue to pause and check your plan before putting money at risk. (Denise Shull, *Market Mind Games*; Steenbarger.)
 
 ## Failure patterns
 
